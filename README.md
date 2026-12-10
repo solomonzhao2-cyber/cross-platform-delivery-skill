@@ -21,7 +21,7 @@
 
 1. **三道强制关卡（Gates）**：选型前定形态（优先 `python-build-standalone` 便携运行时 + 离线 `wheels/`）→ 编码时守红线 → 发包前跑通头校验与空白目录脱离开发环境实测。
 2. **极薄 `.bat` 引导 + 留痕防闪退**：`.bat` 纯英文只找内置 `python.exe` 并移交 `launcher.py`；顶层异常自动写 `logs/startup.log`，出错停住窗口不秒关。
-3. **ZIP 自动化头校验**：检查 CRC、`0x0800` UTF-8 标志位、路径穿越、Windows 非法字符、软链接、`MAX_PATH` 长度、macOS 垃圾文件（`__MACOSX/`、`.DS_Store`），以及 `.bat`（无 BOM + CRLF）与 `00_*.txt` 用户指引（带 BOM + CRLF）的精确编码。
+3. **ZIP 自动化头校验**：检查 CRC、唯一纯英文顶层目录包裹、`0x0800` UTF-8 标志位、路径穿越与反斜杠、Windows 非法字符、软链接、`MAX_PATH` 长度、macOS 垃圾文件（`__MACOSX/`、`.DS_Store`），以及 `.bat`（纯 ASCII + 无 BOM + CRLF）与 `00_*.txt` 用户指引（带 BOM + CRLF）的精确编码。
 4. **诚实交付边界**：未在目标系统真机跑过的跨平台包，强制在交付说明中显式标注，杜绝盲目承诺。
 
 ---

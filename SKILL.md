@@ -8,7 +8,7 @@ description: Use when packaging, scripting, or delivering a local app or tool to
 ## 一、强制关卡（Gates）
 1. **选型与动手前（Gate 1）**：按下方选型表定交付形态，严禁默认让非技术用户自行装 Python/Node 或配 `PATH`。
 2. **写脚本与打包时（Gate 2）**：遵守全部硬性红线，直接复用下方 `.bat` 与 ZIP 校验模板；不确定边界语法时仅查权威源（`astral-sh/python-build-standalone`、`koalaman/shellcheck`、`ss64.com/nt`）。
-3. **放行交付前（Gate 3）**：跑通 ZIP 7 项头校验 + 全新空白目录脱离开发环境实测（确认无硬编码本机路径、不依赖开发机环境变量/缓存）；未在目标系统真机跑过的，必须显式标注「目标平台未真机实测」。
+3. **放行交付前（Gate 3）**：跑通下方 ZIP 打包头校验 + 全新空白目录脱离开发环境实测（确认无硬编码本机路径、不依赖开发机环境变量/缓存）；未在目标系统真机跑过的，必须显式标注「目标平台未真机实测」。
 
 ---
 
@@ -69,14 +69,18 @@ exit /b 1
 if errorlevel 1 pause
 ```
 
-### 模板 2：ZIP 7 项头校验脚本（打包后必跑）
+### 模板 2：ZIP 打包头校验脚本（打包后必跑）
 ```python
 import zipfile
 
 with zipfile.ZipFile("release.zip", "r") as zf:
     assert zf.testzip() is None, "CRC failed"
     infos = zf.infolist()
-    assert all(not i.filename.startswith(("/", "\\")) and ".." not in i.filename.split("/") for i in infos)
+    assert infos, "Empty zip archive"
+    assert all(not i.filename.startswith(("/", "\\")) and "\\" not in i.filename and ".." not in i.filename.split("/") for i in infos), "Unsafe path or backslash found"
+    assert not [i.filename for i in infos if i.filename.split("/")[0] == "__MACOSX" or i.filename == ".DS_Store" or i.filename.endswith("/.DS_Store")], "macOS junk (__MACOSX/.DS_Store) found"
+    roots = {i.filename.split("/")[0] for i in infos}
+    assert all("/" in i.filename for i in infos) and len(roots) == 1 and next(iter(roots)) not in ("", ".") and next(iter(roots)).isascii(), f"Must wrap in single ASCII top-level dir, got: {roots}"
     assert not [i.filename for i in infos if not i.filename.isascii() and not (i.flag_bits & 0x0800)], "Missing 0x0800 UTF-8 flag"
     assert not [i.filename for i in infos if any(c in '<>:"|?*' for c in i.filename)], "Illegal Windows char"
     assert not [i.filename for i in infos if (i.external_attr >> 16) & 0o170000 == 0o120000], "Symlink found"
@@ -84,7 +88,7 @@ with zipfile.ZipFile("release.zip", "r") as zf:
     for i in infos:
         if i.filename.endswith(".bat"):
             raw = zf.read(i.filename)
-            assert not raw.startswith(b"\xef\xbb\xbf") and b"\n" not in raw.replace(b"\r\n", b""), f"Bad .bat format: {i.filename}"
+            assert not raw.startswith(b"\xef\xbb\xbf") and raw.isascii() and b"\n" not in raw.replace(b"\r\n", b""), f"Bad .bat format: {i.filename}"
         elif i.filename.endswith("00_使用前先看我.txt"):
             raw = zf.read(i.filename)
             assert raw.startswith(b"\xef\xbb\xbf") and b"\n" not in raw.replace(b"\r\n", b""), f"Bad guide .txt format: {i.filename}"

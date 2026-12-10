@@ -39,9 +39,9 @@ def verify_zip(zip_path: pathlib.Path) -> list[str]:
             parts = name.split("/")
             basename = parts[-1] if parts[-1] else (parts[-2] if len(parts) >= 2 else "")
 
-            # 1. Path traversal / absolute path
-            if name.startswith(("/", "\\")) or ".." in parts:
-                errors.append(f"Unsafe path (absolute or traversal): {name}")
+            # 1. Path traversal / absolute path / backslash separator
+            if name.startswith(("/", "\\")) or "\\" in name or ".." in parts:
+                errors.append(f"Unsafe path (absolute, traversal, or backslash): {name}")
 
             # 2. macOS junk files
             if "__MACOSX" in parts or basename == ".DS_Store" or basename.startswith("._"):
@@ -71,6 +71,8 @@ def verify_zip(zip_path: pathlib.Path) -> list[str]:
                 raw = zf.read(name)
                 if raw.startswith(UTF8_BOM):
                     errors.append(f".bat file must NOT have UTF-8 BOM: {name}")
+                elif not raw.isascii():
+                    errors.append(f".bat file must be pure ASCII (no non-ASCII/Chinese chars): {name}")
                 if b"\n" in raw.replace(b"\r\n", b""):
                     errors.append(f".bat file must use CRLF line endings: {name}")
 
@@ -81,6 +83,27 @@ def verify_zip(zip_path: pathlib.Path) -> list[str]:
                     errors.append(f"Guide .txt file must have UTF-8 BOM: {name}")
                 if b"\n" in raw.replace(b"\r\n", b""):
                     errors.append(f"Guide .txt file must use CRLF line endings: {name}")
+
+        # 9. Single pure-ASCII top-level folder wrapper (excluding already-flagged macOS junk / backslash entries)
+        non_junk = [
+            info.filename
+            for info in infos
+            if "\\" not in info.filename
+            and info.filename.split("/")[0] != "__MACOSX"
+            and info.filename != ".DS_Store"
+        ]
+        if non_junk:
+            bare_root = [n for n in non_junk if "/" not in n]
+            if bare_root:
+                errors.append(
+                    f"Root-level bare file(s) not wrapped in a top-level folder: {', '.join(bare_root[:3])}"
+                )
+            else:
+                roots = sorted({n.split("/")[0] for n in non_junk})
+                if len(roots) != 1 or roots[0] in {"", "."} or not roots[0].isascii():
+                    errors.append(
+                        f"Archive must wrap all files in a single pure-ASCII top-level folder, found: {roots}"
+                    )
 
     return errors
 
