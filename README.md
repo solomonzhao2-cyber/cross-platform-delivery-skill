@@ -1,76 +1,84 @@
 # cross-platform-delivery-skill
 
-> **专治“在我的 Mac 上跑得好好的，打包发给 Windows 非技术用户就全线翻车”。**  
-> An AI coding agent skill (Antigravity / Claude Code / Codex) with preflight gates, a minimal `.bat` launcher, and a ZIP header verifier for foolproof macOS-to-Windows local app delivery.
+> **Built for the classic failure mode: "It ran perfectly on my Mac, then completely fell apart on a non-technical Windows user's PC."**
+>
+> [中文文档 (Chinese README)](./README.zh-CN.md)
 
-## 为什么做这个 Skill？
-
-把本地工具、Python 脚本或轻量 AI 应用交付给非技术用户（尤其是 **macOS 开发 -> Windows 运行**、**国内弱网/离线环境**、**微信/QQ 传包**）时，最消耗精力的往往不是业务代码，而是交付的“最后一公里”：
-
-- Mac 系统自带 `zip` 打出的中文包，Windows 双击直接报 **「压缩文件夹无效」**（缺 `0x0800` UTF-8 标志位）；
-- `.bat` 脚本遇到 `chcp 65001`、括号嵌套或中文路径，黑框闪一下就没了，连报错都抓不到；
-- `PyInstaller --onefile` 动辄被 Windows Defender / 360 静默隔离；
-- Apple Silicon（ARM64）的 `.venv` 依赖误打进 Windows 包，或用户重装 Python 撞上 `0x80070666`；
-- 非技术用户连续双击 5 次启动脚本，直接把端口或麦克风/摄像头锁死。
-
-本 Skill 将这些真实踩坑浓缩成 **3 道强制门禁 + 极薄启动器模板 + 自动化 ZIP 头校验脚本**，让 AI 在写打包脚本和发包前自动排雷。
+An AI coding agent skill (**Claude Code** / **Google Antigravity** / **Codex**) with three preflight gates, a minimal pure-ASCII `.bat` launcher, and a deterministic **ZIP header byte verifier** for shipping zero-setup local apps from macOS/Linux to non-technical Windows & macOS users.
 
 ---
 
-## 核心机制
+## Why This Skill Exists
 
-1. **三道强制关卡（Gates）**：选型前定形态（优先 `python-build-standalone` 便携运行时 + 离线 `wheels/`）→ 编码时守红线 → 发包前跑通头校验与空白目录脱离开发环境实测。
-2. **极薄 `.bat` 引导 + 留痕防闪退**：`.bat` 纯英文只找内置 `python.exe` 并移交 `launcher.py`；顶层异常自动写 `logs/startup.log`，出错停住窗口不秒关。
-3. **ZIP 自动化头校验**：检查 CRC、唯一纯英文顶层目录包裹、`0x0800` UTF-8 标志位、路径穿越与反斜杠、Windows 非法字符、软链接、`MAX_PATH` 长度、macOS 垃圾文件（`__MACOSX/`、`.DS_Store`），以及 `.bat`（纯 ASCII + 无 BOM + CRLF）与 `00_*.txt` 用户指引（带 BOM + CRLF）的精确编码。
-4. **诚实交付边界**：未在目标系统真机跑过的跨平台包，强制在交付说明中显式标注，杜绝盲目承诺。
+When delivering local Python tools, internal utilities, or lightweight on-device AI apps to non-technical clients (especially **macOS dev → Windows user**, **offline/restricted networks**, or **chat-app file transfers**), business logic is rarely what breaks. The "last mile" breaks:
+
+- **Corrupted non-ASCII filenames**: macOS built-in `/usr/bin/zip` omits the `0x0800` UTF-8 General Purpose Bit Flag on non-ASCII entries — Windows Explorer fails with *"Invalid Compressed (zipped) Folder"*.
+- **Silent black-box crashes in `.bat`**: Putting UTF-8 BOM, non-ASCII characters, `chcp 65001`, or nested `if (...)` blocks inside `.bat` causes `cmd.exe` to flash and die in 50ms with zero logs.
+- **Opposite Notepad encoding trap**: While `.bat` **must NOT** carry a UTF-8 BOM, user-facing `00_READ_ME_FIRST.txt` guides **MUST** carry `UTF-8 BOM + CRLF` so legacy Windows Notepad renders CJK/Unicode text cleanly without line-merging.
+- **Antivirus & chat-transfer blocks**: `PyInstaller --onefile` self-extracting binaries are routinely quarantined silently by Windows Defender / 360 Total Security; chat clients rename `.zip` to `.zip.1` or block archives with bare scripts at the root.
+- **Cross-architecture & C++ path traps**: Accidentally bundling Apple Silicon (`arm64`) `.venv` wheels into a Windows `amd64` zip, or passing non-ASCII Windows user-profile paths directly into C++ native libraries (`opencv`, `sherpa-onnx`) without `os.chdir()` + relative ASCII paths.
+
+This skill encodes those battle-tested failure modes into **3 mandatory gates + a minimal `.bat` bootstrapper + a zero-dependency Python ZIP header verifier** so your AI coding agent catches every packaging defect *before* you ship.
 
 ---
 
-## 快速安装
+## Core Mechanism
 
-任选你使用的 AI 编程工具对应目录，将 `SKILL.md` 放进去即可：
+1. **Gate 1 (Architecture Selection)**: Defaults local Python/AI tools to portable **`python-build-standalone` + thin `.bat`/`.command` + offline `./wheels/`** instead of fragile `PyInstaller --onefile` bundles or asking non-technical users to install Python/configure `PATH`.
+2. **Gate 2 (Cross-OS Red Lines)**: Enforces architecture isolation (`--platform win_amd64 --only-binary=:all:`), idempotent port-check/self-healing configs, crash-logged `launcher.py` (`logs/startup.log` + `pause` on non-zero exit), pure-ASCII `CRLF` `.bat`, Bash 3.2-safe `.command`, and single pure-ASCII top-level folder wrapping (`AppName_v1.0/`).
+3. **Gate 3 (Byte-Level ZIP Header Verification & Clean-Dir Smoke Test)**: Verifies CRC, single pure-ASCII top-level folder, `0x0800` UTF-8 bit flags, path traversal & backslashes, Windows illegal characters, Unix symlinks, `MAX_PATH` headroom (`< 180` chars), macOS junk (`__MACOSX/`, `.DS_Store`), `.bat` (`ASCII + CRLF + no BOM`), and `00_*.txt` user guides (`UTF-8 BOM + CRLF`). Any build not tested on a physical target OS machine must explicitly state *"Not tested on physical target OS"*.
+
+---
+
+## Quick Install
+
+Copy [`SKILL.md`](./SKILL.md) into your preferred AI coding assistant's skills directory:
 
 ```bash
-# 1. Antigravity（全局生效）
-mkdir -p ~/.gemini/config/skills/cross-platform-delivery
-cp SKILL.md ~/.gemini/config/skills/cross-platform-delivery/SKILL.md
-
-# 2. Claude Code（全局生效）
+# 1. Claude Code (Global)
 mkdir -p ~/.claude/skills/cross-platform-delivery
 cp SKILL.md ~/.claude/skills/cross-platform-delivery/SKILL.md
 
-# 3. 项目级（仅当前仓库生效，通用）
+# 2. Google Antigravity (Global)
+mkdir -p ~/.gemini/config/skills/cross-platform-delivery
+cp SKILL.md ~/.gemini/config/skills/cross-platform-delivery/SKILL.md
+
+# 3. Workspace-Scoped (Cross-agent standard: Antigravity / Codex / Gemini CLI)
 mkdir -p .agents/skills/cross-platform-delivery
 cp SKILL.md .agents/skills/cross-platform-delivery/SKILL.md
 ```
 
-安装后，在对话中提到 **“打包发给 Windows 用户”、“写一键启动 `.bat`”、“做免安装便携包”** 时，Agent 会自动按规范执行。
+Once installed, prompts like *"Package this Python tool as a zero-install portable zip for a Windows client"* or *"Write a foolproof `.bat` launcher"* automatically activate the gates.
 
 ---
 
-## 独立校验脚本用法
+## Standalone CLI ZIP Verifier (CI & Manual Use)
 
-即使不用 Agent，也可以在打包后直接运行校验脚本（macOS / Linux 环境若无 `python` 别名，可改用 `python3`）：
+You can run the zero-dependency verifier directly in build scripts or GitHub Actions without an AI agent (Python 3.10+ stdlib only):
 
 ```bash
-python scripts/verify_release_zip.py path/to/release.zip
+python3 scripts/verify_release_zip.py path/to/release.zip
 ```
 
-全部检查通过会输出 `[PASS]` 并返回退出码 `0`；任意一项不合规会逐条列出违规文件与原因并返回退出码 `1`（可直接接入本地打包脚本或 CI）。
+- Exits `0` with `[PASS]` when all 9 byte-level & structural checks pass.
+- Exits `1` with an itemized `[FAIL]` diagnostic list if any entry violates a rule.
 
 ---
 
-## 适用边界（先看清楚再装）
+## Scope & Non-Goals
 
-- **最适合**：独立开发者、工具作者、企业内部效率/AI 工具交付者，在 macOS/Linux 上开发并向 Windows/macOS 普通用户交付本地工具或 Python 应用。
-- **不适合**：企业级云原生部署（K8s/Docker 编排）、大型商业软件代码签名公证与 OTA 自动热更新分发。
+- **Best for**: Solo developers, internal tool builders, and AI engineers developing on macOS/Linux and delivering standalone local apps or Python utilities to non-technical Windows/macOS users.
+- **Not designed for**: Cloud-native Kubernetes orchestration, code-signed enterprise MSI/ notarized `.dmg` pipelines, or OTA auto-update frameworks.
 
 ---
 
-## Contributing
+## Related Engineering Lifecycle Tools
 
-每个真实用户电脑都有意想不到的怪问题。如果你在实际交付中踩过新的跨系统编码、杀毒拦截或运行时奇葩坑，欢迎提 Issue 或 PR，把它浓缩成一条新的红线。
+- **Commit Phase → [`agent-commit-gate`](https://github.com/solomonzhao2-cyber/agent-commit-gate)** — Before packaging a release, prevent coding agents from skipping independent reviews or making silent post-review edits via Git `pre-commit` + `SHA-256` staged-blob receipts.
+- **Audit Phase → [`llm-audit-reality-check`](https://github.com/solomonzhao2-cyber/llm-audit-reality-check)** — Defensive 3-stage multi-model source-audit harness with air-gapped unit verification and an empirical 12-repo bug-bounty funnel analysis.
 
-## License
+## Contributing & License
+
+Hit a weird new Windows encoding quirk, AV false positive, or chat-transfer trap in production? PRs and Issues distilling real-world failures into crisp red lines are welcome.
 
 [MIT](./LICENSE)
