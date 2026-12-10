@@ -1,0 +1,3 @@
+# Ensure Windows batch templates always keep CRLF line endings across macOS/Linux clones
+*.bat text eol=crlf
+templates/start.bat text eol=crlf
