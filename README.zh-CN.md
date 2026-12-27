@@ -10,7 +10,7 @@
 把本地工具、Python 脚本或轻量 AI 应用交付给非技术用户（尤其是 **macOS 开发 -> Windows 运行**、**国内弱网/离线环境**、**微信/QQ 传包**）时，最消耗精力的往往不是业务代码，而是交付的“最后一公里”：
 
 - Mac 系统自带 `zip` 打出的中文包，Windows 双击直接报 **「压缩文件夹无效」**（缺 `0x0800` UTF-8 标志位）；
-- `.bat` 脚本遇到 UTF-8 BOM、`chcp 65001`、括号嵌套或中文路径，黑框闪一下就没了，连报错都抓不到；
+- `.bat` 脚本遇到 UTF-8 BOM、裸非 ASCII 中文字符、复杂括号嵌套或未清理宿主 Python 环境变量，黑框闪一下就没了，连报错都抓不到；
 - `PyInstaller --onefile` 动辄被 Windows Defender / 360 静默隔离；
 - Apple Silicon（ARM64）的 `.venv` 依赖误打进 Windows 包，或用户重装 Python 撞上 `0x80070666`；
 - 非技术用户连续双击 5 次启动脚本，直接把端口或麦克风/摄像头锁死。
@@ -23,27 +23,27 @@
 
 1. **三道强制关卡（Gates）**：选型前定形态（优先 `python-build-standalone` 便携运行时 + 离线 `wheels/`）→ 编码时守红线 → 发包前跑通头校验与空白目录脱离开发环境实测。
 2. **极薄 `.bat` 引导 + 留痕防闪退**：`.bat` 纯英文只找内置 `python.exe` 并移交 `launcher.py`；顶层异常自动写 `logs/startup.log`，出错停住窗口不秒关。
-3. **ZIP 自动化头校验**：检查 CRC、唯一纯英文顶层目录包裹、`0x0800` UTF-8 标志位、路径穿越与反斜杠、Windows 非法字符、软链接、`MAX_PATH` 长度、macOS 垃圾文件（`__MACOSX/`、`.DS_Store`），以及 `.bat`（纯 ASCII + 无 BOM + CRLF）与 `00_*.txt` 用户指引（带 BOM + CRLF）的精确编码。
+3. **ZIP 自动化头校验**：检查 CRC、唯一纯英文顶层目录包裹、`0x0800` UTF-8 标志位、路径穿越与反斜杠、Windows 非法字符、软链接、`MAX_PATH` 长度、macOS 垃圾文件（`__MACOSX/`、`.DS_Store`）、Windows 便携 Python 包内 `vcruntime140.dll` 及禁 `.so`/`.dylib`，以及 `.bat`/`.cmd`（纯 ASCII + 无 BOM + CRLF）与 `00_*.txt` 用户指引（带 BOM + CRLF）的精确编码。
 4. **诚实交付边界**：未在目标系统真机跑过的跨平台包，强制在交付说明中显式标注，杜绝盲目承诺。
 
 ---
 
 ## 快速安装
 
-任选你使用的 AI 编程工具对应目录，将 `SKILL.md` 放进去即可：
+任选你使用的 AI 编程工具对应目录，将 `SKILL.md`、`scripts/` 与 `templates/` 一并复制进去即可：
 
 ```bash
 # 1. Antigravity（全局生效）
 mkdir -p ~/.gemini/config/skills/cross-platform-delivery
-cp SKILL.md ~/.gemini/config/skills/cross-platform-delivery/SKILL.md
+cp -R SKILL.md scripts templates ~/.gemini/config/skills/cross-platform-delivery/
 
 # 2. Claude Code（全局生效）
 mkdir -p ~/.claude/skills/cross-platform-delivery
-cp SKILL.md ~/.claude/skills/cross-platform-delivery/SKILL.md
+cp -R SKILL.md scripts templates ~/.claude/skills/cross-platform-delivery/
 
 # 3. 项目级（仅当前仓库生效，通用）
 mkdir -p .agents/skills/cross-platform-delivery
-cp SKILL.md .agents/skills/cross-platform-delivery/SKILL.md
+cp -R SKILL.md scripts templates .agents/skills/cross-platform-delivery/
 ```
 
 安装后，在对话中提到 **“打包发给 Windows 用户”、“写一键启动 `.bat`”、“做免安装便携包”** 时，Agent 会自动按规范执行。

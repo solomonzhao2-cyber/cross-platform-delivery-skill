@@ -66,15 +66,15 @@ def verify_zip(zip_path: pathlib.Path) -> list[str]:
             if info.is_dir():
                 continue
 
-            # 7. .bat format: ASCII-safe, CRLF, NO BOM
-            if basename.lower().endswith(".bat"):
+            # 7. .bat / .cmd format: ASCII-safe, CRLF, NO BOM
+            if basename.lower().endswith((".bat", ".cmd")):
                 raw = zf.read(name)
                 if raw.startswith(UTF8_BOM):
-                    errors.append(f".bat file must NOT have UTF-8 BOM: {name}")
+                    errors.append(f"Batch file must NOT have UTF-8 BOM: {name}")
                 elif not raw.isascii():
-                    errors.append(f".bat file must be pure ASCII (no non-ASCII/Chinese chars): {name}")
+                    errors.append(f"Batch file must be pure ASCII (no non-ASCII/Chinese chars): {name}")
                 if b"\n" in raw.replace(b"\r\n", b""):
-                    errors.append(f".bat file must use CRLF line endings: {name}")
+                    errors.append(f"Batch file must use CRLF line endings: {name}")
 
             # 8. User guide (00_*.txt): CRLF + UTF-8 BOM for Windows Notepad
             elif basename.startswith("00_") and basename.lower().endswith(".txt"):
@@ -105,12 +105,23 @@ def verify_zip(zip_path: pathlib.Path) -> list[str]:
                         f"Archive must wrap all files in a single pure-ASCII top-level folder, found: {roots}"
                     )
 
+        # 10. Bundled Windows Python integrity: require vcruntime140.dll and reject Linux/macOS native libs
+        file_names_lower = [info.filename.lower() for info in infos if not info.is_dir()]
+        if any(n.endswith("/python.exe") or n == "python.exe" for n in file_names_lower):
+            if not any(n.endswith("/vcruntime140.dll") or n == "vcruntime140.dll" for n in file_names_lower):
+                errors.append("Missing vcruntime140.dll in Windows Python bundle")
+            foreign_libs = [n for n in file_names_lower if n.endswith((".so", ".dylib"))]
+            if foreign_libs:
+                errors.append(
+                    f"Non-Windows native library (.so/.dylib) found in Windows bundle: {', '.join(foreign_libs[:3])}"
+                )
+
     return errors
 
 
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] in {"-h", "--help"}:
-        print("Usage: python scripts/verify_release_zip.py <path/to/release.zip>")
+        print("Usage: python3 scripts/verify_release_zip.py <path/to/release.zip>")
         return 0 if (len(argv) == 2 and argv[1] in {"-h", "--help"}) else 2
 
     zip_path = pathlib.Path(argv[1])
